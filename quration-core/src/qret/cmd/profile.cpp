@@ -45,6 +45,8 @@ ReturnStatus Profile(
     // Rebuild MachineFunction and compute compile info from the current program.
     auto mf = qret::MachineFunction(target_machine.get());
     qret::sc_ls_fixed_v0::ApplyPipelineState(state, mf);
+    // Compute the compile info afresh: CompileInfoWithTopology adds its rates to the state's.
+    mf.InitializeCompileInfo(std::unique_ptr<CompileInfo>{});
 
     qret::sc_ls_fixed_v0::CompileInfoWithoutTopology().RunOnMachineFunction(mf);
     qret::sc_ls_fixed_v0::CompileInfoWithTopology().RunOnMachineFunction(mf);
