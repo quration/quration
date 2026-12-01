@@ -27,9 +27,13 @@ ReturnStatus Asm(
         const std::string& target,
         bool print_metadata
 ) {
-    const auto source_format = qret::CompileFormatFromString(source);
-    if (source_format != qret::CompileFormat::SC_LS_FIXED_V0) {
-        std::cerr << "source format is not supported for asm command: " << source << std::endl;
+    const auto* source_obj =
+            qret::TargetRegistry::GetTargetRegistry()->GetTarget(GetLowerString(source));
+    if (source_obj == nullptr) {
+        return ReturnStatus::Failure;
+    }
+    if (!source_obj->GetAsmSource()) {
+        std::cerr << "target '" << source << "' does not provide asm source" << std::endl;
         return ReturnStatus::Failure;
     }
     const auto option_storage = qret::OptionStorage::GetOptionStorage();
@@ -40,19 +44,6 @@ ReturnStatus Asm(
             (*option_ptr)->SetValue(print_metadata);
         }
     }
-
-    auto state = qret::sc_ls_fixed_v0::LoadPipelineState(input);
-    if (!state.parameter.target.has_value()) {
-        std::cerr << "SC_LS_FIXED_V0 pipeline state must contain parameter.target" << std::endl;
-        return ReturnStatus::Failure;
-    }
-
-    auto target_machine = std::unique_ptr<qret::sc_ls_fixed_v0::ScLsFixedV0TargetMachine>(
-            new qret::sc_ls_fixed_v0::ScLsFixedV0TargetMachine(*state.parameter.target)
-    );
-    // Reconstruct MachineFunction from pipeline state and hand it to asm printer.
-    auto mf = qret::MachineFunction(target_machine.get());
-    qret::sc_ls_fixed_v0::ApplyPipelineState(state, mf);
 
     const auto* target_registry = qret::TargetRegistry::GetTargetRegistry();
     const auto* target_obj = target_registry->GetTarget(GetLowerString(target));
@@ -66,7 +57,9 @@ ReturnStatus Asm(
 
     auto streamer = target_obj->CreateAsmStreamer();
     auto asm_printer = target_obj->CreateAsmPrinter(std::move(streamer));
-    asm_printer->RunOnMachineFunction(mf);
+    if (!source_obj->GetAsmSource()(input, *asm_printer)) {
+        return ReturnStatus::Failure;
+    }
 
     auto ofs = std::ofstream(output);
     if (!ofs.good()) {
@@ -90,7 +83,7 @@ ReturnStatus CommandAsm::Main(int argc, const char** argv) {
         ("verbose", "Enable verbose logging (more detail than default).")
         ("debug", "Enable debug logging (most detailed; implies --verbose).")
         ("color", "Enable colored output.")
-        ("source,s", po::value<std::string>()->default_value("SC_LS_FIXED_V0"), "Source representation. Currently only 'SC_LS_FIXED_V0' is supported.")
+        ("source,s", po::value<std::string>()->default_value("SC_LS_FIXED_V0"), "Target that compiled the input file.")
         ("target,t", po::value<std::string>()->default_value("SC_LS_FIXED_V0"), "Target name used to select asm printer.")
         ("print-metadata", po::value<bool>()->value_name("BOOL")->default_value(true), "Print instruction metadata. "
          "If false, SC_LS_FIXED_V0 output will omit instruction metadata.")

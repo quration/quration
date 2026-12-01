@@ -19,6 +19,7 @@
 
 #include "qret/codegen/asm_printer.h"
 #include "qret/codegen/asm_streamer.h"
+#include "qret/codegen/compile_info.h"
 #include "qret/qret_export.h"
 #include "qret/target/target_enum.h"
 
@@ -38,6 +39,8 @@ public:
     using TargetMachineCtorType = std::function<std::unique_ptr<TargetMachine>(const Target&)>;
     using AsmPrinterCtorType =
             std::function<std::unique_ptr<AsmPrinter>(std::unique_ptr<AsmStreamer>&&)>;
+    using ProfilerType = std::function<std::unique_ptr<CompileInfo>(const std::string&)>;
+    using AsmSourceType = std::function<bool(const std::string&, AsmPrinter&)>;
 
     [[nodiscard]] std::string_view GetName() const {
         return name_;
@@ -69,11 +72,19 @@ public:
     [[nodiscard]] std::unique_ptr<AsmStreamer> CreateAsmStreamer() const {
         return std::unique_ptr<AsmStreamer>(new AsmStreamer());
     }
+    [[nodiscard]] const ProfilerType& GetProfiler() const {
+        return profiler_;
+    }
+    [[nodiscard]] const AsmSourceType& GetAsmSource() const {
+        return asm_source_;
+    }
 
 private:
     std::string name_;
     std::string short_desc_;
     AsmPrinterCtorType asm_printer_ctor_;
+    ProfilerType profiler_;
+    AsmSourceType asm_source_;
 };
 /**
  * @brief This class manages the registration and initialization of the target specific features as
@@ -97,6 +108,12 @@ public:
     void RegisterCompileBackend(const TargetCompileBackend* backend);
     void RegisterAsmPrinter(Target* target, Target::AsmPrinterCtorType ctor) {
         target->asm_printer_ctor_ = std::move(ctor);
+    }
+    void RegisterProfiler(Target* target, Target::ProfilerType profiler) {
+        target->profiler_ = std::move(profiler);
+    }
+    void RegisterAsmSource(Target* target, Target::AsmSourceType source) {
+        target->asm_source_ = std::move(source);
     }
 
 private:

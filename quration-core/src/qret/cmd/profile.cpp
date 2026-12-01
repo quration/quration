@@ -12,9 +12,11 @@
 #include <memory>
 
 #include "qret/base/log.h"
+#include "qret/base/string.h"
 #include "qret/target/compile_format.h"
 #include "qret/target/sc_ls_fixed_v0/calc_compile_info.h"
 #include "qret/target/sc_ls_fixed_v0/pipeline_state.h"
+#include "qret/target/target_registry.h"
 
 namespace qret::cmd {
 ReturnStatus Profile(
@@ -23,42 +25,24 @@ ReturnStatus Profile(
         const std::string& source,
         const std::string& format
 ) {
-    const auto source_format = qret::CompileFormatFromString(source);
-    if (source_format != qret::CompileFormat::SC_LS_FIXED_V0) {
-        std::cerr << "source format is not supported for profile command: " << source << std::endl;
-        return ReturnStatus::Failure;
-    }
     if (format != "json" && format != "markdown") {
         std::cerr << "unknown format: " << format << ". expected json or markdown" << std::endl;
         return ReturnStatus::Failure;
     }
 
-    auto state = qret::sc_ls_fixed_v0::LoadPipelineState(input);
-    if (!state.parameter.target.has_value()) {
-        std::cerr << "SC_LS_FIXED_V0 pipeline state must contain parameter.target" << std::endl;
+    const auto* target =
+            qret::TargetRegistry::GetTargetRegistry()->GetTarget(GetLowerString(source));
+    if (target == nullptr) {
         return ReturnStatus::Failure;
     }
-
-    auto target_machine = std::unique_ptr<qret::sc_ls_fixed_v0::ScLsFixedV0TargetMachine>(
-            new qret::sc_ls_fixed_v0::ScLsFixedV0TargetMachine(*state.parameter.target)
-    );
-    // Rebuild MachineFunction and compute compile info from the current program.
-    auto mf = qret::MachineFunction(target_machine.get());
-    qret::sc_ls_fixed_v0::ApplyPipelineState(state, mf);
-    // Compute the compile info afresh: CompileInfoWithTopology adds its rates to the state's.
-    mf.InitializeCompileInfo(std::unique_ptr<CompileInfo>{});
-
-    qret::sc_ls_fixed_v0::CompileInfoWithoutTopology().RunOnMachineFunction(mf);
-    qret::sc_ls_fixed_v0::CompileInfoWithTopology().RunOnMachineFunction(mf);
-    qret::sc_ls_fixed_v0::CompileInfoWithQecResourceEstimation().RunOnMachineFunction(mf);
-
-    if (!mf.HasCompileInfo()) {
-        std::cerr << "Failed to compute compile info." << std::endl;
+    if (!target->GetProfiler()) {
+        std::cerr << "target '" << source << "' does not provide profiler" << std::endl;
         return ReturnStatus::Failure;
     }
-
-    const auto& compile_info =
-            *static_cast<const qret::sc_ls_fixed_v0::ScLsFixedV0CompileInfo*>(mf.GetCompileInfo());
+    const auto compile_info = target->GetProfiler()(input);
+    if (compile_info == nullptr) {
+        return ReturnStatus::Failure;
+    }
 
     auto ofs = std::ofstream(output);
     if (!ofs.good()) {
@@ -66,9 +50,9 @@ ReturnStatus Profile(
         return ReturnStatus::Failure;
     }
     if (format == "json") {
-        ofs << compile_info.Json() << std::endl;
+        ofs << compile_info->Json() << std::endl;
     } else {
-        ofs << compile_info.Markdown() << std::endl;
+        ofs << compile_info->Markdown() << std::endl;
     }
     ofs.close();
 
@@ -86,7 +70,8 @@ ReturnStatus CommandProfile::Main(int argc, const char** argv) {
         ("verbose", "Enable verbose logging (more detail than default).")
         ("debug", "Enable debug logging (most detailed; implies --verbose).")
         ("color", "Enable colored output.")
-        ("source,s", po::value<std::string>()->default_value("SC_LS_FIXED_V0"), "Source representation. Currently only 'SC_LS_FIXED_V0' is supported.")
+        ("target,t", po::value<std::string>()->default_value("SC_LS_FIXED_V0"), "Target that compiled the input file.")
+        ("source,s", po::value<std::string>(), "Alias of --target.")
         ("format,f", po::value<std::string>()->default_value("json"), "Output format: 'json' or 'markdown'.")
         ("input,i", po::value<std::string>(), "Input file")
         ("output,o", po::value<std::string>()->default_value("compile_info.json"), "Output file")
@@ -144,7 +129,8 @@ ReturnStatus CommandProfile::Main(int argc, const char** argv) {
 
     const auto input = vm["input"].as<std::string>();
     const auto output = vm["output"].as<std::string>();
-    const auto source = vm["source"].as<std::string>();
+    const auto source = vm["source"].empty() ? vm["target"].as<std::string>()
+                                             : vm["source"].as<std::string>();
     const auto format = vm["format"].as<std::string>();
 
     return Profile(input, output, source, format);
