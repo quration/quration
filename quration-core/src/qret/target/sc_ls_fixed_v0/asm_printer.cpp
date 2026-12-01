@@ -8,6 +8,7 @@
 #include <fmt/format.h>
 
 #include <memory>
+#include <stdexcept>
 #include <utility>
 
 #include "qret/base/option.h"
@@ -40,7 +41,15 @@ static Opt<bool> PrintInstMetadata(
 );
 
 void ScLsAsmPrinter::EmitStartOfAsmFile() {
-    const auto& target = static_cast<const ScLsFixedV0TargetMachine*>(mf_->GetTarget());
+    const auto& target = dynamic_cast<const ScLsFixedV0TargetMachine*>(mf_->GetTarget());
+    if (target == nullptr) {
+        throw std::runtime_error(fmt::format(
+                "SC_LS_FIXED_V0's asm printer cannot print a machine function of target machine "
+                "'{}', only of {}",
+                mf_->GetTarget() == nullptr ? "none" : mf_->GetTarget()->GetName(),
+                ScLsFixedV0TargetMachine::Name
+        ));
+    }
 
     streamer_->EmitComment("------------------------------------------------------------");
     streamer_->EmitComment(
