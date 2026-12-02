@@ -163,40 +163,32 @@ private:
 };
 }  // namespace qret
 
+#define QRET_LOG_AT_(LEVEL, MSG, ...)                                              \
+    do {                                                                           \
+        if (qret::Logger::GetLogLevel() >= (LEVEL)) {                              \
+            qret::Logger::Log((LEVEL), fmt::format(MSG __VA_OPT__(, ) __VA_ARGS__)); \
+        }                                                                          \
+    } while (0)
+
 /**
  * @brief Log a message at the FATAL level.
  */
-#define LOG_FATAL(MSG, ...)                                                                    \
-    do {                                                                                       \
-        qret::Logger::Log(qret::LogLevel::Fatal, fmt::format(MSG __VA_OPT__(, ) __VA_ARGS__)); \
-    } while (0)
+#define LOG_FATAL(MSG, ...) QRET_LOG_AT_(qret::LogLevel::Fatal, MSG __VA_OPT__(, ) __VA_ARGS__)
 /**
  * @brief Log a message at the ERROR level.
  */
-#define LOG_ERROR(MSG, ...)                                                                    \
-    do {                                                                                       \
-        qret::Logger::Log(qret::LogLevel::Error, fmt::format(MSG __VA_OPT__(, ) __VA_ARGS__)); \
-    } while (0)
+#define LOG_ERROR(MSG, ...) QRET_LOG_AT_(qret::LogLevel::Error, MSG __VA_OPT__(, ) __VA_ARGS__)
 /**
  * @brief Log a message at the WARN level.
  */
-#define LOG_WARN(MSG, ...)                                                                    \
-    do {                                                                                      \
-        qret::Logger::Log(qret::LogLevel::Warn, fmt::format(MSG __VA_OPT__(, ) __VA_ARGS__)); \
-    } while (0)
+#define LOG_WARN(MSG, ...) QRET_LOG_AT_(qret::LogLevel::Warn, MSG __VA_OPT__(, ) __VA_ARGS__)
 /**
  * @brief Log a message at the INFO level.
  */
-#define LOG_INFO(MSG, ...)                                                                    \
-    do {                                                                                      \
-        qret::Logger::Log(qret::LogLevel::Info, fmt::format(MSG __VA_OPT__(, ) __VA_ARGS__)); \
-    } while (0)
+#define LOG_INFO(MSG, ...) QRET_LOG_AT_(qret::LogLevel::Info, MSG __VA_OPT__(, ) __VA_ARGS__)
 /**
  * @brief Log a message at the DEBUG level.
  */
-#define LOG_DEBUG(MSG, ...)                                                                    \
-    do {                                                                                       \
-        qret::Logger::Log(qret::LogLevel::Debug, fmt::format(MSG __VA_OPT__(, ) __VA_ARGS__)); \
-    } while (0)
+#define LOG_DEBUG(MSG, ...) QRET_LOG_AT_(qret::LogLevel::Debug, MSG __VA_OPT__(, ) __VA_ARGS__)
 
 #endif  // QRET_BASE_LOG_H
